@@ -771,7 +771,7 @@ public sealed partial class TaskDetailViewModel(
         // minut robiło się trzydziestominutowe samo z siebie. Aplikacja nie ma prawa
         // zmyślać długości: brak oszacowania to brak, a nie „pewnie pół godziny".
         EndTime = task.DoTime is { } start && task.EstimatedMinutes is { } length
-            ? start.ToTimeSpan() + TimeSpan.FromMinutes(length)
+            ? WithinDay(start.ToTimeSpan() + TimeSpan.FromMinutes(length))
             : null;
         SelectedEnergyLevel = Energies.First(e => e.Value == task.Energy);
         // Edytor rytmu wypełniany **tylko przy zadaniu bez serii** — bo tam rytm się
@@ -1247,7 +1247,7 @@ public sealed partial class TaskDetailViewModel(
         }
 
         _matching = true;
-        EndTime = start + TimeSpan.FromMinutes((double)Math.Max(1, minutes));
+        EndTime = WithinDay(start + TimeSpan.FromMinutes((double)Math.Max(1, minutes)));
         _matching = false;
     }
 
@@ -1291,12 +1291,42 @@ public sealed partial class TaskDetailViewModel(
         }
 
         _matching = true;
-        EndTime = start + TimeSpan.FromMinutes((double)minutes);
+        EndTime = WithinDay(start + TimeSpan.FromMinutes((double)minutes));
         _matching = false;
     }
 
     /// <summary>Blokada wzajemnego przeliczania, żeby nie goniło się w kółko.</summary>
     private bool _matching;
+
+    /// <summary>Pora doby z chwili, która mogła przekroczyć północ.</summary>
+    /// <remarks>
+    /// <para>
+    /// Pole godziny pokazuje **porę doby**, a długość zadania potrafi tę dobę przekroczyć:
+    /// 22:30 i sto pięćdziesiąt minut daje 25:00, a to nie jest żadna godzina. Taka wartość
+    /// dochodziła dotąd do pola bez zmiany i na Androidzie wywracała kartę przy dotknięciu —
+    /// tarcza systemu żąda pory doby i na 25:00 rzuca wyjątkiem. Pulpitu to nie dotyczyło,
+    /// bo tam stoi wybierak Avalonii, więc usterka siedziała tylko na telefonie i tylko
+    /// przy **ponownej** edycji: przy pierwszej karta zna wpisane 01:00, a 25:00 powstaje
+    /// dopiero z wczytania długości z bazy.
+    /// </para>
+    /// <para>
+    /// Zawinięcie zamyka przy okazji obieg. „Od 22:30 do 01:00" zapisuje się jako sto
+    /// pięćdziesiąt minut i wraca jako 01:00 — a nie jako 25:00 pokazane jak 01:00, bo
+    /// zapis godzin gubi dobę po cichu i jedno od drugiego nie dało się na oko odróżnić.
+    /// </para>
+    /// <para>
+    /// Dla zadania <b>dłuższego niż doba</b> pora końca jest niejednoznaczna z natury:
+    /// prawdą jest długość w bazie, a pole godziny zawsze było jej stratnym widokiem
+    /// (zob. wczytywanie karty). Zadanie na trzydzieści godzin odczyta się więc z pola
+    /// jako sześciogodzinne, gdy ktoś to pole ruszy. To jest cena pokazywania długości
+    /// jako godziny i stoi tu świadomie — w zamian za to, że przypadek, który zdarza się
+    /// naprawdę, czyli praca przez północ, działa dokładnie.
+    /// </para>
+    /// </remarks>
+    public static TimeSpan WithinDay(TimeSpan moment) =>
+        TimeSpan.FromTicks(
+            ((moment.Ticks % TimeSpan.TicksPerDay) + TimeSpan.TicksPerDay)
+            % TimeSpan.TicksPerDay);
 
     /// <summary>
     /// Odhaczenie i zdjęcie ptaszka z okna szczegółu. Zostawia ślad, bo zamyka okno

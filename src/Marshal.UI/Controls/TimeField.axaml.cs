@@ -56,8 +56,16 @@ public partial class TimeField : UserControl
                 return;
             }
 
+            // Zapora, nie założenie — ta sama zasada, co przy odczycie elementów niżej.
+            // Pole trzyma porę doby, ale gdyby kiedyś dostało wartość spoza doby
+            // (długość doliczoną do godziny), to wywołanie rzuciłoby wyjątkiem **stąd**,
+            // czyli z procedury obsługi dotknięcia — a to wywraca całe okno. Tarcza
+            // otwiera się wtedy bez pory wstępnej, zamiast wysadzać kartę; zgadywanie
+            // pory z wartości, która porą nie jest, byłoby drugim błędem.
             var chosen = await ask(
-                Value is { } now ? TimeOnly.FromTimeSpan(now) : null);
+                Value is { } now && now >= TimeSpan.Zero && now < TimeSpan.FromDays(1)
+                    ? TimeOnly.FromTimeSpan(now)
+                    : null);
 
             Value = chosen?.ToTimeSpan();
         };
